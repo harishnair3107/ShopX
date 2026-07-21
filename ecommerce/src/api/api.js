@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const API = axios.create({
-  baseURL: 'https://shopx-pirv.onrender.com',
+  baseURL: import.meta.env.VITE_API_URL || 'https://shopx-pirv.onrender.com/api',
 });
 
 // Attach JWT token to every request
