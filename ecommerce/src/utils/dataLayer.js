@@ -55,6 +55,9 @@ export function pushAddToCart(product, quantity = 1) {
       items: [toGA4Item(product, quantity)],
     },
   });
+
+  // Track for abandoned cart (10 mins from now)
+  localStorage.setItem('cart_abandon_time', Date.now() + 10 * 60 * 1000);
 }
 
 // ── remove_from_cart ───────────────────────────────────────────────────────
@@ -117,4 +120,47 @@ export function pushPurchase(order) {
       ),
     },
   });
+
+  // Clear abandoned cart tracking
+  localStorage.removeItem('cart_abandon_time');
 }
+
+// ── abandoned_cart ─────────────────────────────────────────────────────────
+// Check every minute for abandoned carts
+function checkAbandonedCart() {
+  const abandonTime = localStorage.getItem('cart_abandon_time');
+  if (abandonTime && Date.now() >= parseInt(abandonTime, 10)) {
+    const storedCart = localStorage.getItem('cart');
+    if (storedCart) {
+      try {
+        const cartItems = JSON.parse(storedCart);
+        if (cartItems.length > 0) {
+          const totalValue = cartItems.reduce((sum, item) => sum + (Number(item.price) * Number(item.quantity)), 0);
+          
+          pushToDataLayer({ ecommerce: null });
+          pushToDataLayer({
+            event: 'abandoned_cart',
+            ecommerce: {
+              currency: 'USD',
+              value: totalValue,
+              items: cartItems.map(i => toGA4Item({
+                _id: i.productId,
+                name: i.name,
+                category: i.category,
+                price: i.price
+              }, i.quantity))
+            }
+          });
+        }
+      } catch (e) {
+        console.error('Failed to parse cart for abandoned cart tracking', e);
+      }
+    }
+    // Clear tracking to avoid duplicate events
+    localStorage.removeItem('cart_abandon_time');
+  }
+}
+
+// Run check on load and every 1 minute
+checkAbandonedCart();
+setInterval(checkAbandonedCart, 60 * 1000);
